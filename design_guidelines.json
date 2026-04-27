@@ -1,0 +1,109 @@
+{
+  "theme": "Light",
+  "archetype": "Archetype 4 (Swiss & High-Contrast)",
+  "emotional_tone": "Authoritative, Clear, Professional, Secure",
+  "typography": {
+    "fonts": {
+      "headings": "Outfit",
+      "body": "IBM Plex Sans",
+      "mono": "JetBrains Mono"
+    },
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tighter font-medium text-slate-900",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl tracking-tight font-medium text-slate-900",
+      "h3": "text-xl sm:text-2xl tracking-tight font-medium text-slate-900",
+      "h4": "text-lg sm:text-xl tracking-tight font-medium text-slate-800",
+      "body": "text-base leading-relaxed text-slate-600",
+      "small": "text-sm text-slate-500",
+      "overline": "text-xs font-bold uppercase tracking-[0.2em] text-blue-600"
+    }
+  },
+  "colors": {
+    "background": {
+      "default": "#FFFFFF",
+      "subtle": "#F8FAFC",
+      "muted": "#F1F5F9",
+      "dark_section": "#0F172A"
+    },
+    "text": {
+      "primary": "#0F172A",
+      "secondary": "#475569",
+      "muted": "#64748B",
+      "inverse": "#F8FAFC"
+    },
+    "accent": {
+      "primary": "#2563EB",
+      "primary_hover": "#1D4ED8",
+      "secondary": "#0F172A",
+      "border": "#E2E8F0"
+    }
+  },
+  "spacing_and_layout": {
+    "section_padding": "py-20 lg:py-32",
+    "container": "max-w-7xl mx-auto px-6 lg:px-8",
+    "grid": {
+      "marketing": "grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12",
+      "dashboard": "grid grid-cols-1 md:grid-cols-4 gap-6"
+    },
+    "surface": {
+      "marketing_card": "bg-white border border-slate-200 p-8 shadow-sm transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg",
+      "dashboard_widget": "bg-white border border-slate-200 p-6 flex flex-col",
+      "glassmorphism": "bg-white/80 backdrop-blur-xl border-b border-slate-200/50"
+    }
+  },
+  "navigation_rules": {
+    "header": "Sticky header with crystal glassmorphism (bg-white/80 backdrop-blur-xl border-b border-slate-200). Must include Logo, 4-5 text links, and Primary CTA button.",
+    "footer": "Dark section (bg-slate-900 text-slate-300) with massive padding py-24. High contrast from main body. Includes huge brand text and links."
+  },
+  "component_guidelines": {
+    "buttons": "Square or rounded-sm borders. Primary button: bg-blue-600 hover:bg-blue-700 text-white. Secondary button: bg-slate-900 hover:bg-slate-800 text-white. Ghost/Outline: border border-slate-300 hover:bg-slate-50 text-slate-900.",
+    "forms": "Use Shadcn pure input components with strict 1px border-slate-200. Clear labels (text-sm font-medium).",
+    "dashboard_tables": "Shadcn Table component. Clean layout, tight spacing, left-aligned columns except for actions.",
+    "cards": "Minimal use of rounded corners (max rounded-sm). Focus on sharp, enterprise, Swiss grid aesthetic."
+  },
+  "media": {
+    "images": {
+      "hero_background": {
+        "url": "https://images.unsplash.com/photo-1504297050568-910d24c426d3",
+        "description": "Architectural photography of white concrete building. Use as a subtle hero background or split-screen image.",
+        "treatment": "If used as background, apply heavy white gradient overlay (bg-white/80) so text remains crisp."
+      },
+      "services_consulting": {
+        "url": "https://images.unsplash.com/photo-1678716263232-4fb4eed2d6dd",
+        "description": "IT consultant working. Use for 'Services' or 'About Us' section."
+      },
+      "modern_office": {
+        "url": "https://images.pexels.com/photos/5511098/pexels-photo-5511098.jpeg",
+        "description": "Spacious modern office interior. Use for 'Careers' or 'Company Culture' sections."
+      },
+      "dashboard_placeholder": {
+        "url": "https://images.unsplash.com/photo-1770992161088-7ad66282c9af",
+        "description": "Secondary office workspace image for additional marketing blocks."
+      }
+    },
+    "logos": {
+      "brand_icon": "lucide-react icons (e.g., Command or ShieldCheck for the logo)",
+      "client_logos": [
+        "https://images.pexels.com/photos/9949426/pexels-photo-9949426.jpeg",
+        "https://images.pexels.com/photos/7661185/pexels-photo-7661185.jpeg"
+      ]
+    }
+  },
+  "motion_interactions": {
+    "hover_states": "All buttons must change color on hover. Cards should have slight lift (-translate-y-1) and increased shadow.",
+    "page_load": "Use framer-motion to stagger entrance of grid items (opacity 0 to 1, y: 10 to 0).",
+    "scrolling": "Implement smooth scrolling (Lenis if possible, or native CSS scroll-behavior: smooth)."
+  },
+  "accessibility": {
+    "contrast": "Strict APCA/WCAG AA adherence. Muted text must be #64748B or darker on white. All interactive elements must have focus states (focus:ring-2 focus:ring-blue-500 focus:outline-none).",
+    "testing": "All buttons, forms, links must include data-testid attributes (e.g., data-testid='contact-submit-button', data-testid='admin-login-button')."
+  },
+  "instructions_to_main_agent": {
+    "1": "Use pure HTML + Tailwind for marketing page structures. Implement a Bento Grid or Swiss Grid with asymmetrical elements. Never use generic centered columns.",
+    "2": "For the Admin Dashboard, use Shadcn components extensively (Tables, Dialogs, Cards) but apply sharp corners or max rounded-sm to maintain the enterprise feel.",
+    "3": "Integrate the specified typography: Outfit for headings and IBM Plex Sans for body. Fallback to sans-serif.",
+    "4": "In the Careers CMS and applications view, ensure the data table is dense but highly readable, with sticky headers and clear action buttons.",
+    "5": "Do NOT use placeholder image URLs. Rely ONLY on the provided media URLs.",
+    "6": "Add data-testid to every interactive component for testing purposes."
+  }
+}
