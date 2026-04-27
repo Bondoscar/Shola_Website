@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Upload, Save, Image as ImageIcon } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Upload, Save, Image as ImageIcon, Send, MailCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useSettings } from "@/context/SettingsContext";
 
@@ -15,15 +16,35 @@ const imageFields = [
   { field: "careers_image_url", label: "Careers Image", help: "Tall image, 4:5 ratio works best." },
 ];
 
+function ToggleRow({ checked, onChange, label, testid }) {
+  return (
+    <label className="flex items-center justify-between gap-4 cursor-pointer">
+      <span className="text-sm text-slate-700">{label}</span>
+      <Switch checked={checked} onCheckedChange={onChange} data-testid={testid} />
+    </label>
+  );
+}
+
 export default function SiteSettings() {
   const { settings: liveSettings, refresh } = useSettings();
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(null);
+  const [testEmail, setTestEmail] = useState("");
+  const [sendingTest, setSendingTest] = useState(false);
 
   useEffect(() => {
-    if (liveSettings) setForm({ ...liveSettings });
-  }, [liveSettings]);
+    // Pull admin-side settings (includes masked secret + email config defaults)
+    (async () => {
+      try {
+        const { data } = await api.get("/admin/settings");
+        setForm(data);
+      } catch {
+        if (liveSettings) setForm({ ...liveSettings });
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!form) {
     return <div className="p-8 lg:p-12 text-slate-500">Loading settings...</div>;
@@ -48,14 +69,40 @@ export default function SiteSettings() {
         hero_image_url: form.hero_image_url,
         about_image_url: form.about_image_url,
         careers_image_url: form.careers_image_url,
+        // email configuration
+        sendgrid_api_key: form.sendgrid_api_key,
+        sender_email: form.sender_email,
+        sender_name: form.sender_name,
+        notify_email: form.notify_email,
+        enable_application_notifications: !!form.enable_application_notifications,
+        enable_contact_notifications: !!form.enable_contact_notifications,
+        enable_applicant_autoreply: !!form.enable_applicant_autoreply,
+        enable_contact_autoreply: !!form.enable_contact_autoreply,
       };
-      await api.put("/admin/settings", payload);
+      const { data } = await api.put("/admin/settings", payload);
+      setForm(data); // reflects the masked api key from server
       toast.success("Settings saved");
       refresh();
     } catch (err) {
       toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Save failed");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSendTestEmail = async () => {
+    if (!testEmail) {
+      toast.error("Enter a recipient email");
+      return;
+    }
+    setSendingTest(true);
+    try {
+      await api.post("/admin/settings/test-email", { to_email: testEmail });
+      toast.success("Test email sent — check inbox");
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed to send");
+    } finally {
+      setSendingTest(false);
     }
   };
 
@@ -226,6 +273,130 @@ export default function SiteSettings() {
                 </div>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* Email & Notifications */}
+        <section className="bg-white border border-slate-200 rounded-2xl p-7" data-testid="settings-email-section">
+          <div className="flex items-center gap-3 mb-1">
+            <div className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <MailCheck className="h-5 w-5" />
+            </div>
+            <h2 className="text-lg font-display font-semibold text-slate-900">Email & Notifications</h2>
+          </div>
+          <p className="text-sm text-slate-500 mb-6 ml-12 -mt-1">
+            Configure SendGrid to automatically email you when new applications and contact enquiries arrive.
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2">
+              <Label className="text-sm">SendGrid API key</Label>
+              <Input
+                type="password"
+                name="sendgrid_api_key"
+                value={form.sendgrid_api_key || ""}
+                onChange={handleChange}
+                className="rounded-xl mt-1 h-11 font-mono text-xs"
+                placeholder="SG.xxxxxxxxxxxxxxxxxxxxxxxx"
+                data-testid="settings-sendgrid-key"
+              />
+              <p className="text-xs text-slate-400 mt-1">
+                Get one at <span className="font-mono">sendgrid.com → Settings → API Keys</span>. Stored encrypted; only the last 4 characters are visible after save.
+              </p>
+            </div>
+            <div>
+              <Label className="text-sm">Sender email (From)</Label>
+              <Input
+                name="sender_email"
+                type="email"
+                value={form.sender_email || ""}
+                onChange={handleChange}
+                className="rounded-xl mt-1 h-11"
+                placeholder="noreply@yourdomain.com"
+                data-testid="settings-sender-email"
+              />
+              <p className="text-xs text-slate-400 mt-1">Must be a verified sender on SendGrid.</p>
+            </div>
+            <div>
+              <Label className="text-sm">Sender display name</Label>
+              <Input
+                name="sender_name"
+                value={form.sender_name || ""}
+                onChange={handleChange}
+                className="rounded-xl mt-1 h-11"
+                placeholder="Atlantech Inc."
+                data-testid="settings-sender-name"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <Label className="text-sm">Notification recipient</Label>
+              <Input
+                name="notify_email"
+                type="email"
+                value={form.notify_email || ""}
+                onChange={handleChange}
+                className="rounded-xl mt-1 h-11"
+                placeholder="leave blank to use the contact email above"
+                data-testid="settings-notify-email"
+              />
+              <p className="text-xs text-slate-400 mt-1">Where new application + contact alerts will be delivered.</p>
+            </div>
+          </div>
+
+          <div className="mt-6 pt-6 border-t border-slate-100 space-y-4">
+            <div className="text-xs uppercase tracking-[0.18em] font-bold text-emerald-600">Auto-notifications</div>
+            <ToggleRow
+              checked={!!form.enable_application_notifications}
+              onChange={(v) => setForm({ ...form, enable_application_notifications: v })}
+              label="Notify admin on new job applications"
+              testid="toggle-app-notify"
+            />
+            <ToggleRow
+              checked={!!form.enable_contact_notifications}
+              onChange={(v) => setForm({ ...form, enable_contact_notifications: v })}
+              label="Notify admin on new contact enquiries"
+              testid="toggle-contact-notify"
+            />
+            <ToggleRow
+              checked={!!form.enable_applicant_autoreply}
+              onChange={(v) => setForm({ ...form, enable_applicant_autoreply: v })}
+              label="Send auto-reply to applicants confirming their application"
+              testid="toggle-app-autoreply"
+            />
+            <ToggleRow
+              checked={!!form.enable_contact_autoreply}
+              onChange={(v) => setForm({ ...form, enable_contact_autoreply: v })}
+              label="Send auto-reply to contact form submitters"
+              testid="toggle-contact-autoreply"
+            />
+          </div>
+
+          <div className="mt-6 pt-6 border-t border-slate-100">
+            <div className="text-xs uppercase tracking-[0.18em] font-bold text-emerald-600 mb-3">Send a test email</div>
+            <p className="text-xs text-slate-500 mb-3">
+              Save your config first, then use this to verify SendGrid delivers correctly.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Input
+                type="email"
+                value={testEmail}
+                onChange={(e) => setTestEmail(e.target.value)}
+                className="rounded-xl h-11 flex-1"
+                placeholder="recipient@example.com"
+                data-testid="settings-test-email-input"
+              />
+              <Button
+                type="button"
+                onClick={handleSendTestEmail}
+                disabled={sendingTest}
+                variant="outline"
+                className="rounded-full h-11 px-5 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                data-testid="settings-test-email-send"
+              >
+                <Send className="h-4 w-4 mr-2" />
+                {sendingTest ? "Sending..." : "Send test"}
+              </Button>
+            </div>
           </div>
         </section>
 

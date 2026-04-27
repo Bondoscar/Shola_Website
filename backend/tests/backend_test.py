@@ -426,3 +426,180 @@ class TestSettings:
             f"{API}/admin/settings/image", files=files, data=data, headers=admin_headers
         )
         assert r.status_code == 400
+
+
+# --------- Email config & SendGrid test endpoint ---------
+class TestEmailConfig:
+    """Email/SendGrid related: secret leakage, masking, mask-passthrough,
+    test-email endpoint and graceful degradation of public flows when key missing."""
+
+    def _get_admin(self, admin_headers):
+        return requests.get(f"{API}/admin/settings", headers=admin_headers).json()
+
+    def _restore(self, admin_headers, snapshot):
+        # Restore prior email config (key passthrough preserved by sending raw stored secret only when explicitly known)
+        keys = ["sender_email", "sender_name", "notify_email",
+                "enable_application_notifications", "enable_contact_notifications",
+                "enable_applicant_autoreply", "enable_contact_autoreply"]
+        payload = {k: snapshot.get(k) for k in keys if snapshot.get(k) is not None}
+        # Don't pass sendgrid_api_key on restore — masked send would no-op anyway
+        if payload:
+            requests.put(f"{API}/admin/settings", json=payload, headers=admin_headers)
+
+    def test_public_settings_never_returns_sendgrid_key(self, api):
+        r = api.get(f"{API}/settings")
+        assert r.status_code == 200
+        d = r.json()
+        assert "sendgrid_api_key" not in d, \
+            "SECURITY: sendgrid_api_key must NOT be present in public /api/settings"
+
+    def test_admin_get_settings_requires_auth(self):
+        r = requests.get(f"{API}/admin/settings")
+        assert r.status_code == 401
+
+    def test_admin_get_settings_includes_email_fields(self, admin_headers):
+        d = self._get_admin(admin_headers)
+        for k in ["sendgrid_api_key", "sender_email", "sender_name", "notify_email",
+                  "enable_application_notifications", "enable_contact_notifications",
+                  "enable_applicant_autoreply", "enable_contact_autoreply"]:
+            assert k in d, f"Missing email field: {k}"
+        # When unset, sendgrid_api_key must be empty string (not None and not real)
+        assert isinstance(d["sendgrid_api_key"], str)
+
+    def test_email_config_update_persists(self, admin_headers):
+        snap = self._get_admin(admin_headers)
+        try:
+            payload = {
+                "sender_email": "TEST_noreply@example.com",
+                "sender_name": "TEST Sender",
+                "notify_email": "TEST_admin@example.com",
+                "enable_application_notifications": False,
+                "enable_contact_notifications": True,
+                "enable_applicant_autoreply": True,
+                "enable_contact_autoreply": False,
+            }
+            r = requests.put(f"{API}/admin/settings", json=payload, headers=admin_headers)
+            assert r.status_code == 200, r.text
+            data = r.json()
+            for k, v in payload.items():
+                assert data[k] == v, f"{k} not persisted"
+            # Re-fetch via GET to confirm DB persistence
+            d2 = self._get_admin(admin_headers)
+            for k, v in payload.items():
+                assert d2[k] == v
+        finally:
+            self._restore(admin_headers, snap)
+
+    def test_sendgrid_key_stored_and_masked_on_get(self, admin_headers):
+        snap = self._get_admin(admin_headers)
+        real_key = "SG.realKeyABCDEFGHIJKLMNOP1234567890"
+        try:
+            r = requests.put(f"{API}/admin/settings",
+                             json={"sendgrid_api_key": real_key},
+                             headers=admin_headers)
+            assert r.status_code == 200, r.text
+            data = r.json()
+            # Returned masked
+            assert data["sendgrid_api_key"] != real_key
+            assert "•" in data["sendgrid_api_key"], \
+                f"Expected masked bullets, got {data['sendgrid_api_key']!r}"
+            # Last 4 chars should match real key tail
+            assert data["sendgrid_api_key"].endswith(real_key[-4:])
+            # GET admin returns masked too
+            d = self._get_admin(admin_headers)
+            assert d["sendgrid_api_key"] == data["sendgrid_api_key"]
+            # Public must not return it
+            pub = requests.get(f"{API}/settings").json()
+            assert "sendgrid_api_key" not in pub
+        finally:
+            # Wipe the test key
+            requests.put(f"{API}/admin/settings",
+                         json={"sendgrid_api_key": ""}, headers=admin_headers)
+            self._restore(admin_headers, snap)
+
+    def test_masked_key_does_not_overwrite_real_key(self, admin_headers):
+        """Critical: sending the masked value back must NOT clobber the real stored key."""
+        real_key = "SG.realKeyZZZZZZZZZZZZZZZZZZZZZZZZ9999"
+        try:
+            # Set real key
+            r = requests.put(f"{API}/admin/settings",
+                             json={"sendgrid_api_key": real_key},
+                             headers=admin_headers)
+            masked = r.json()["sendgrid_api_key"]
+            assert "•" in masked
+            # Send the masked value back (simulates UI re-saving without changes)
+            r2 = requests.put(f"{API}/admin/settings",
+                              json={"sendgrid_api_key": masked,
+                                    "sender_name": "Round-trip Test"},
+                              headers=admin_headers)
+            assert r2.status_code == 200
+            assert r2.json()["sender_name"] == "Round-trip Test"
+            # The mask returned should still derive from the SAME real key tail
+            assert r2.json()["sendgrid_api_key"].endswith(real_key[-4:])
+            # Now confirm the real key is still active by attempting test email:
+            # invalid key -> 400 from SendGrid; missing key -> 400 'not configured'
+            te = requests.post(f"{API}/admin/settings/test-email",
+                               json={"to_email": "test@example.com"},
+                               headers=admin_headers)
+            assert te.status_code == 400
+            detail = te.json().get("detail", "")
+            assert "not configured" not in detail.lower(), \
+                f"Real key got clobbered by masked passthrough; detail={detail}"
+        finally:
+            requests.put(f"{API}/admin/settings",
+                         json={"sendgrid_api_key": ""}, headers=admin_headers)
+
+    def test_test_email_requires_auth(self):
+        r = requests.post(f"{API}/admin/settings/test-email",
+                          json={"to_email": "x@example.com"})
+        assert r.status_code == 401
+
+    def test_test_email_no_key_returns_400(self, admin_headers):
+        # Ensure no key
+        requests.put(f"{API}/admin/settings",
+                     json={"sendgrid_api_key": ""}, headers=admin_headers)
+        r = requests.post(f"{API}/admin/settings/test-email",
+                          json={"to_email": "test@example.com"},
+                          headers=admin_headers)
+        assert r.status_code == 400
+        assert "not configured" in r.json().get("detail", "").lower()
+
+    def test_test_email_invalid_key_returns_400(self, admin_headers):
+        try:
+            requests.put(f"{API}/admin/settings",
+                         json={"sendgrid_api_key": "SG.invalid_test_key_xxxxxxxxxx",
+                               "sender_email": "noreply@example.com"},
+                         headers=admin_headers)
+            r = requests.post(f"{API}/admin/settings/test-email",
+                              json={"to_email": "test@example.com"},
+                              headers=admin_headers)
+            assert r.status_code == 400
+            detail = r.json().get("detail", "").lower()
+            assert "sendgrid" in detail or "status" in detail or "error" in detail
+        finally:
+            requests.put(f"{API}/admin/settings",
+                         json={"sendgrid_api_key": ""}, headers=admin_headers)
+
+    def test_contact_submission_succeeds_without_sendgrid(self):
+        # Sendgrid unconfigured -> background notification fails silently, request still 200
+        payload = {
+            "name": "TEST_NoEmail",
+            "email": f"noemail_{uuid.uuid4().hex[:6]}@example.com",
+            "subject": "Inquiry without SG",
+            "message": "Should still succeed",
+        }
+        r = requests.post(f"{API}/contact", json=payload)
+        assert r.status_code == 200
+        assert "id" in r.json()
+
+    def test_application_submission_succeeds_without_sendgrid(self):
+        jobs = requests.get(f"{API}/jobs").json()
+        files = {"resume": ("r.pdf", io.BytesIO(MINIMAL_PDF), "application/pdf")}
+        data = {
+            "job_id": jobs[0]["id"],
+            "full_name": "TEST_NoSG",
+            "email": f"appnosg_{uuid.uuid4().hex[:6]}@example.com",
+            "phone": "+1-555-0101",
+        }
+        r = requests.post(f"{API}/applications", files=files, data=data)
+        assert r.status_code == 200, r.text
