@@ -1,0 +1,72 @@
+{
+  "summary": "End-to-end testing of NexaCore Systems backend + frontend. Backend: 22/23 pytest cases passed (95.7%). Frontend: 15/15 Playwright checks passed — public site loads, careers list+detail render seeded jobs, contact form submits, admin login redirects, ProtectedRoute works, dashboard/jobs/applications/contacts pages render, logout works. One CRITICAL backend bug: brute-force lockout doesn't trigger because `request.client.host` varies across ingress requests.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "/api/auth/login",
+        "issue": "Brute-force lockout (429) never triggers in the deployed preview env. Verified with 8 sequential wrong logins for same email -> all returned 401, no 429. Root cause: identifier uses `request.client.host` which behind the k8s ingress resolves to the immediate proxy IP (may rotate or differ from a stable client IP). Fix: derive client IP from X-Forwarded-For / X-Real-IP header; or key the lockout by email only for admin endpoints. Also, when reaching MAX_FAILED the code sets count=0 while writing locked_until, which is fine, but the check only works if the identifier persists across requests.",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": [
+      {
+        "endpoint": "slugify",
+        "issue": "Underscores are stripped (regex only allows a-z0-9, space, hyphen). 'TEST_Engineer' -> 'testengineer'. Acceptable, but consider converting `_` to `-` for nicer slugs."
+      },
+      {
+        "endpoint": "CORS",
+        "issue": "CORS_ORIGINS='*' combined with allow_credentials=True is technically invalid per spec (browsers will reject credentialed requests). Works currently because frontend uses Bearer token fallback. Recommend setting explicit origin for production."
+      },
+      {
+        "endpoint": "FastAPI startup",
+        "issue": "Uses deprecated @app.on_event('startup'/'shutdown'). Consider migrating to lifespan context manager."
+      },
+      {
+        "endpoint": "/api/admin/applications/{id}/resume",
+        "issue": "No validation that resume_data exists before b64decode — would 500 if field missing. Defensive 404/500 handling recommended."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "Initial page load on public routes",
+        "issue": "Two 401 console errors fire on every public page load from /api/auth/me probe (AuthContext initial check). Not user-visible but noisy. Consider suppressing the probe when no token is stored, or catching the 401 silently.",
+        "affected_selectors": []
+      }
+    ],
+    "design_issues": [
+      {
+        "screen": "Admin dashboard",
+        "issues": ["Dashboard only shows 4 of 6 stats (Active jobs, New applications, New enquiries, Total jobs). total_applications and total_contacts are returned by API but not displayed — minor product choice."]
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Fix brute-force lockout: key identifier by email only OR read X-Forwarded-For/X-Real-IP so it doesn't depend on `request.client.host` which varies behind ingress.",
+    "(Optional) Tighten CORS: replace '*' with explicit origin(s) since allow_credentials=True with '*' is spec-invalid.",
+    "(Optional) Migrate to FastAPI lifespan; add defensive decode around resume download."
+  ],
+  "critical_code_review_comments": [
+    "Brute-force lockout logic is correct but dependent on a stable client IP. In k8s/ingress deployments, `request.client.host` is unreliable — must use X-Forwarded-For.",
+    "CORS '*' + allow_credentials is inconsistent; works only because Bearer header fallback is used.",
+    "server.py is 659 lines — approaching split threshold. Consider splitting into routers (auth, jobs, applications, contacts, admin).",
+    "seed_admin correctly updates existing admin when password changes (good, matches playbook)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/__init__.py",
+    "/app/backend/tests/backend_test.py"
+  ],
+  "success_rate": {"backend": "95.7%", "frontend": "100%"},
+  "test_credentials": "admin@nexacore.com / Admin@2026! (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "None — all test data created in tests cleans itself up (TEST_ prefixed jobs/applications/contacts are deleted).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend test file at /app/backend/tests/backend_test.py covers all endpoints. Re-run with: pytest /app/backend/tests/backend_test.py -v. The one failing case `test_brute_force_lockout_429` will pass once the IP/identifier issue is fixed. Frontend all flows work end-to-end; no selector issues. data-testid coverage is inconsistent — form selectors fell back to name/type. Not blocking.",
+  "rca_of_the_issue": "Brute-force lockout: For every call, `request.client.host` returns the IP of whichever ingress controller instance proxied the request. The DB document identifier `ip:email` therefore differs each attempt, so the counter never exceeds 1 in practice. Mitigation: (1) read client IP from `request.headers.get('x-forwarded-for', '').split(',')[0].strip()` with fallback to `request.client.host`, OR (2) simplify by keying on email only (still effective against password-guessing for a single target account)."
+}

@@ -1,0 +1,308 @@
+"""
+NexaCore Systems — Backend API tests (pytest)
+Covers: auth (login/me/logout/lockout), public jobs, applications (multipart PDF upload),
+contacts, and all /api/admin/* CRUD, stats.
+"""
+import io
+import os
+import time
+import uuid
+import pytest
+import requests
+
+BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "").rstrip("/")
+# Fallback to frontend/.env if env not set in test process
+if not BASE_URL:
+    try:
+        from pathlib import Path
+        for line in (Path(__file__).parents[2] / "frontend" / ".env").read_text().splitlines():
+            if line.startswith("REACT_APP_BACKEND_URL"):
+                BASE_URL = line.split("=", 1)[1].strip().strip('"').rstrip("/")
+                break
+    except Exception:
+        pass
+
+API = f"{BASE_URL}/api"
+
+ADMIN_EMAIL = "admin@nexacore.com"
+ADMIN_PASSWORD = "Admin@2026!"
+
+# Minimal valid PDF bytes (1 page, "Hello")
+MINIMAL_PDF = (
+    b"%PDF-1.4\n"
+    b"1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+    b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+    b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R"
+    b"/Resources<</Font<</F1 5 0 R>>>>>>endobj\n"
+    b"4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 50 90 Td (Hello Test) Tj ET\nendstream endobj\n"
+    b"5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n"
+    b"xref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000055 00000 n \n"
+    b"0000000102 00000 n \n0000000192 00000 n \n0000000275 00000 n \n"
+    b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n340\n%%EOF"
+)
+
+
+@pytest.fixture(scope="session")
+def api():
+    s = requests.Session()
+    s.headers.update({"Accept": "application/json"})
+    return s
+
+
+@pytest.fixture(scope="session")
+def admin_token(api):
+    r = api.post(f"{API}/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
+    if r.status_code != 200:
+        pytest.skip(f"Admin login failed: {r.status_code} {r.text}")
+    return r.json()["access_token"]
+
+
+@pytest.fixture(scope="session")
+def admin_headers(admin_token):
+    return {"Authorization": f"Bearer {admin_token}"}
+
+
+# --------- Health ---------
+class TestHealth:
+    def test_root(self, api):
+        r = api.get(f"{API}/")
+        assert r.status_code == 200
+        assert r.json().get("status") == "ok"
+
+
+# --------- Public Jobs ---------
+class TestPublicJobs:
+    def test_list_jobs_returns_seeded(self, api):
+        r = api.get(f"{API}/jobs")
+        assert r.status_code == 200
+        jobs = r.json()
+        assert isinstance(jobs, list)
+        assert len(jobs) >= 5
+        for j in jobs:
+            assert j["is_active"] is True
+            assert "slug" in j and "id" in j and "title" in j
+
+    def test_get_job_by_slug(self, api):
+        jobs = api.get(f"{API}/jobs").json()
+        slug = jobs[0]["slug"]
+        r = api.get(f"{API}/jobs/{slug}")
+        assert r.status_code == 200
+        assert r.json()["slug"] == slug
+
+    def test_get_job_bad_slug_404(self, api):
+        r = api.get(f"{API}/jobs/does-not-exist-xyz")
+        assert r.status_code == 404
+
+
+# --------- Auth ---------
+class TestAuth:
+    def test_login_success_sets_cookie_and_token(self, api):
+        r = api.post(f"{API}/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
+        assert r.status_code == 200
+        data = r.json()
+        assert "access_token" in data and len(data["access_token"]) > 20
+        assert data["user"]["role"] == "admin"
+        assert data["user"]["email"] == ADMIN_EMAIL
+        # cookie should be present
+        set_cookie = r.headers.get("set-cookie", "")
+        assert "access_token=" in set_cookie.lower() or "access_token" in set_cookie
+
+    def test_me_requires_auth(self):
+        r = requests.get(f"{API}/auth/me")
+        assert r.status_code == 401
+
+    def test_me_with_bearer(self, admin_headers):
+        r = requests.get(f"{API}/auth/me", headers=admin_headers)
+        assert r.status_code == 200
+        assert r.json()["email"] == ADMIN_EMAIL
+        assert r.json()["role"] == "admin"
+        # password_hash should not be returned
+        assert "password_hash" not in r.json()
+
+    def test_logout_clears_cookie(self):
+        r = requests.post(f"{API}/auth/logout")
+        assert r.status_code == 200
+
+    def test_invalid_login_returns_401(self):
+        unique_email = f"noexist_{uuid.uuid4().hex[:6]}@example.com"
+        r = requests.post(f"{API}/auth/login",
+                          json={"email": unique_email, "password": "wrong"})
+        assert r.status_code == 401
+
+    def test_brute_force_lockout_429(self):
+        # Use unique email to avoid locking the real admin
+        email = f"brute_{uuid.uuid4().hex[:8]}@example.com"
+        statuses = []
+        for _ in range(6):
+            r = requests.post(f"{API}/auth/login", json={"email": email, "password": "wrongpass"})
+            statuses.append(r.status_code)
+        # After 5 fails, next attempt should be 429
+        assert 429 in statuses, f"Expected 429 in statuses, got {statuses}"
+
+
+# --------- Admin auth guard ---------
+class TestAdminGuard:
+    @pytest.mark.parametrize("path", [
+        "/admin/jobs", "/admin/applications", "/admin/contacts", "/admin/stats"
+    ])
+    def test_admin_endpoints_require_auth(self, path):
+        r = requests.get(f"{API}{path}")
+        assert r.status_code == 401
+
+
+# --------- Admin Jobs CRUD ---------
+class TestAdminJobs:
+    @pytest.fixture
+    def created_job(self, admin_headers):
+        payload = {
+            "title": f"TEST_Playwright Engineer {uuid.uuid4().hex[:6]}",
+            "department": "QA",
+            "location": "Remote",
+            "employment_type": "Full-time",
+            "experience_level": "Mid",
+            "description": "Test job created by automated tests",
+            "responsibilities": ["Test APIs"],
+            "requirements": ["pytest"],
+            "benefits": ["Remote"],
+            "salary_range": "$50K-$60K",
+            "is_active": True,
+        }
+        r = requests.post(f"{API}/admin/jobs", json=payload, headers=admin_headers)
+        assert r.status_code == 200, r.text
+        job = r.json()
+        yield job
+        requests.delete(f"{API}/admin/jobs/{job['id']}", headers=admin_headers)
+
+    def test_list_admin_jobs(self, admin_headers):
+        r = requests.get(f"{API}/admin/jobs", headers=admin_headers)
+        assert r.status_code == 200
+        assert isinstance(r.json(), list)
+
+    def test_create_job_autogen_slug(self, created_job):
+        assert "id" in created_job
+        assert "playwright-engineer" in created_job["slug"]
+
+    def test_update_job_regenerates_slug(self, admin_headers, created_job):
+        new_title = f"TEST_Updated Title {uuid.uuid4().hex[:4]}"
+        r = requests.put(
+            f"{API}/admin/jobs/{created_job['id']}",
+            json={"title": new_title}, headers=admin_headers,
+        )
+        assert r.status_code == 200
+        updated = r.json()
+        assert updated["title"] == new_title
+        assert "updated-title" in updated["slug"]
+        # verify by GET public (is_active=true)
+        r2 = requests.get(f"{API}/jobs/{updated['slug']}")
+        assert r2.status_code == 200
+
+    def test_delete_job(self, admin_headers):
+        payload = {
+            "title": f"TEST_Delete {uuid.uuid4().hex[:6]}",
+            "department": "Temp", "location": "Remote",
+            "employment_type": "Contract", "experience_level": "Entry",
+            "description": "delete me",
+        }
+        r = requests.post(f"{API}/admin/jobs", json=payload, headers=admin_headers)
+        jid = r.json()["id"]
+        rd = requests.delete(f"{API}/admin/jobs/{jid}", headers=admin_headers)
+        assert rd.status_code == 200
+        # slug now must 404 on public
+        r3 = requests.get(f"{API}/jobs/{r.json()['slug']}")
+        assert r3.status_code == 404
+
+
+# --------- Applications (public multipart) ---------
+class TestApplications:
+    def test_create_application_with_pdf(self, admin_headers):
+        jobs = requests.get(f"{API}/jobs").json()
+        job_id = jobs[0]["id"]
+        files = {"resume": ("resume.pdf", io.BytesIO(MINIMAL_PDF), "application/pdf")}
+        data = {
+            "job_id": job_id,
+            "full_name": "TEST_Applicant",
+            "email": f"test_app_{uuid.uuid4().hex[:6]}@example.com",
+            "phone": "+1-555-0100",
+            "cover_letter": "I'd love to join.",
+            "years_experience": "5",
+        }
+        r = requests.post(f"{API}/applications", files=files, data=data)
+        assert r.status_code == 200, r.text
+        app_id = r.json()["id"]
+
+        # Admin can list and see it (without resume_data)
+        listing = requests.get(f"{API}/admin/applications", headers=admin_headers).json()
+        ids = [a["id"] for a in listing]
+        assert app_id in ids
+        matched = [a for a in listing if a["id"] == app_id][0]
+        assert "resume_data" not in matched
+
+        # Download resume
+        dl = requests.get(f"{API}/admin/applications/{app_id}/resume", headers=admin_headers)
+        assert dl.status_code == 200
+        assert dl.content[:4] == b"%PDF"
+
+        # PATCH status
+        patch = requests.patch(
+            f"{API}/admin/applications/{app_id}",
+            json={"status": "shortlisted"}, headers=admin_headers,
+        )
+        assert patch.status_code == 200
+        # cleanup
+        requests.delete(f"{API}/admin/applications/{app_id}", headers=admin_headers)
+
+    def test_application_rejects_bad_content_type(self):
+        jobs = requests.get(f"{API}/jobs").json()
+        job_id = jobs[0]["id"]
+        files = {"resume": ("r.txt", io.BytesIO(b"hello"), "text/plain")}
+        data = {"job_id": job_id, "full_name": "X", "email": "x@x.com", "phone": "1"}
+        r = requests.post(f"{API}/applications", files=files, data=data)
+        assert r.status_code == 400
+
+    def test_application_rejects_oversize(self):
+        jobs = requests.get(f"{API}/jobs").json()
+        job_id = jobs[0]["id"]
+        big = b"%PDF-1.4\n" + b"0" * (5 * 1024 * 1024 + 100)
+        files = {"resume": ("big.pdf", io.BytesIO(big), "application/pdf")}
+        data = {"job_id": job_id, "full_name": "X", "email": "x@x.com", "phone": "1"}
+        r = requests.post(f"{API}/applications", files=files, data=data)
+        assert r.status_code == 400
+
+
+# --------- Contacts ---------
+class TestContacts:
+    def test_create_contact_public(self, admin_headers):
+        payload = {
+            "name": "TEST_Contact",
+            "email": f"contact_{uuid.uuid4().hex[:6]}@example.com",
+            "subject": "Inquiry",
+            "message": "Hello team",
+            "company": "Acme",
+            "phone": "+1-555-0200",
+            "service_interest": "Cloud Security",
+        }
+        r = requests.post(f"{API}/contact", json=payload)
+        assert r.status_code == 200
+        cid = r.json()["id"]
+
+        lst = requests.get(f"{API}/admin/contacts", headers=admin_headers).json()
+        assert any(c["id"] == cid for c in lst)
+
+        patch = requests.patch(
+            f"{API}/admin/contacts/{cid}", json={"status": "in_review"}, headers=admin_headers
+        )
+        assert patch.status_code == 200
+
+        requests.delete(f"{API}/admin/contacts/{cid}", headers=admin_headers)
+
+
+# --------- Stats ---------
+class TestStats:
+    def test_stats_returns_counts(self, admin_headers):
+        r = requests.get(f"{API}/admin/stats", headers=admin_headers)
+        assert r.status_code == 200
+        d = r.json()
+        for k in ["total_jobs", "active_jobs", "total_applications",
+                  "new_applications", "total_contacts", "new_contacts"]:
+            assert k in d and isinstance(d[k], int)
+        assert d["total_jobs"] >= 5
