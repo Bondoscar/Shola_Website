@@ -4,11 +4,14 @@ import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ShieldCheck, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useSettings } from "@/context/SettingsContext";
+import BrandLogo from "@/components/BrandLogo";
 
 export default function AdminLogin() {
   const { login, user, loading } = useAuth();
+  const { settings } = useSettings();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,48 +38,42 @@ export default function AdminLogin() {
 
   return (
     <div className="min-h-screen flex bg-white">
-      <div className="hidden lg:flex w-1/2 bg-slate-900 text-white relative overflow-hidden">
-        <div className="absolute inset-0 bg-grid-slate-dark opacity-40" />
+      <div className="hidden lg:flex w-1/2 bg-slate-950 text-white relative overflow-hidden">
+        <div className="absolute inset-0 bg-dot-grid-dark opacity-50" />
+        <div
+          className="absolute -top-32 -left-32 h-[500px] w-[500px] rounded-full bg-emerald-500/20 blur-3xl"
+          aria-hidden
+        />
         <div className="relative z-10 flex flex-col justify-between p-12 w-full">
-          <Link to="/" className="flex items-center gap-2 group" data-testid="login-brand">
-            <div className="h-8 w-8 bg-white text-slate-900 flex items-center justify-center">
-              <ShieldCheck className="h-4 w-4" />
-            </div>
-            <span className="font-display font-semibold text-white tracking-tight text-lg">
-              NexaCore<span className="text-blue-400">.</span>
-            </span>
+          <Link to="/" data-testid="login-brand">
+            <BrandLogo variant="dark" size="lg" />
           </Link>
           <div>
-            <div className="text-xs uppercase tracking-[0.2em] text-blue-400 font-bold mb-4">
+            <div className="text-xs uppercase tracking-[0.2em] text-emerald-400 font-bold mb-4">
               Admin Console
             </div>
-            <h2 className="text-3xl lg:text-4xl tracking-tighter font-medium text-white leading-tight max-w-md">
-              Manage jobs, applicants, and inbound enquiries — securely.
+            <h2 className="text-3xl lg:text-4xl tracking-tighter font-semibold text-white leading-tight max-w-md">
+              Manage jobs, applicants, content, and inbound enquiries — securely.
             </h2>
             <p className="mt-6 text-slate-400 text-sm max-w-md">
               All admin sessions are protected with httpOnly cookies, brute-force
               lockouts, and bcrypt-hashed credentials.
             </p>
           </div>
-          <div className="text-xs text-slate-500 font-mono">v1.0 · secured</div>
+          <div className="text-xs text-slate-500 font-mono">v1.1 · secured</div>
         </div>
       </div>
 
       <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
         <div className="w-full max-w-sm">
-          <div className="lg:hidden mb-10 flex items-center gap-2">
-            <div className="h-8 w-8 bg-slate-900 text-white flex items-center justify-center">
-              <ShieldCheck className="h-4 w-4" />
-            </div>
-            <span className="font-display font-semibold text-slate-900 tracking-tight text-lg">
-              NexaCore<span className="text-blue-600">.</span>
-            </span>
+          <div className="lg:hidden mb-10">
+            <BrandLogo />
           </div>
-          <div className="text-xs uppercase tracking-[0.2em] text-blue-600 font-bold mb-3">
+          <div className="text-xs uppercase tracking-[0.2em] text-emerald-600 font-bold mb-3">
             Admin Login
           </div>
-          <h1 className="text-3xl font-display font-medium text-slate-900 tracking-tight mb-8">
-            Sign in to your admin console.
+          <h1 className="text-3xl font-display font-semibold text-slate-900 tracking-tight mb-8">
+            Sign in to your {settings?.brand_short || "Atlantech"} console.
           </h1>
 
           <form onSubmit={handleSubmit} className="space-y-5" data-testid="admin-login-form">
@@ -88,8 +85,8 @@ export default function AdminLogin() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="rounded-sm mt-1 h-11"
-                placeholder="admin@nexacore.com"
+                className="rounded-xl mt-1 h-11"
+                placeholder="admin@atlantech.inc"
                 data-testid="admin-login-email"
               />
             </div>
@@ -101,14 +98,14 @@ export default function AdminLogin() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="rounded-sm mt-1 h-11"
+                className="rounded-xl mt-1 h-11"
                 data-testid="admin-login-password"
               />
             </div>
 
             {error && (
               <div
-                className="text-sm text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-sm"
+                className="text-sm text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-xl"
                 data-testid="admin-login-error"
               >
                 {error}
@@ -118,7 +115,7 @@ export default function AdminLogin() {
             <Button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-sm bg-blue-600 hover:bg-blue-700 text-white h-11"
+              className="w-full rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 h-11 font-semibold"
               data-testid="admin-login-submit"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Sign in"}

@@ -11,18 +11,18 @@
     --popover-foreground: 222 47% 11%;
     --primary: 222 47% 11%;
     --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
+    --secondary: 160 84% 95%;
+    --secondary-foreground: 160 84% 20%;
     --muted: 210 40% 96%;
     --muted-foreground: 215 16% 47%;
-    --accent: 210 40% 96%;
-    --accent-foreground: 222 47% 11%;
+    --accent: 160 84% 95%;
+    --accent-foreground: 160 84% 20%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 210 40% 98%;
     --border: 214 32% 91%;
     --input: 214 32% 91%;
-    --ring: 217 91% 60%;
-    --radius: 0.25rem;
+    --ring: 160 84% 39%;
+    --radius: 0.75rem;
 }
 
 * {
@@ -35,7 +35,7 @@ html {
 
 body {
     margin: 0;
-    font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Manrope', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     background: hsl(var(--background));
@@ -44,8 +44,8 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6, .font-display {
-    font-family: 'Outfit', system-ui, sans-serif;
-    letter-spacing: -0.02em;
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    letter-spacing: -0.025em;
 }
 
 code, .font-mono {
@@ -75,19 +75,20 @@ code, .font-mono {
     }
 }
 
-/* Subtle grid pattern utility */
-.bg-grid-slate {
-    background-image:
-        linear-gradient(to right, rgba(15, 23, 42, 0.04) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(15, 23, 42, 0.04) 1px, transparent 1px);
-    background-size: 48px 48px;
+/* Subtle dot grid */
+.bg-dot-grid {
+    background-image: radial-gradient(rgba(15, 23, 42, 0.07) 1px, transparent 1px);
+    background-size: 24px 24px;
 }
 
-.bg-grid-slate-dark {
-    background-image:
-        linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-    background-size: 48px 48px;
+.bg-dot-grid-dark {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+/* Emerald glow */
+.emerald-glow {
+    box-shadow: 0 0 60px -15px rgba(16, 185, 129, 0.45);
 }
 
 .fade-in-up {
@@ -100,6 +101,6 @@ code, .font-mono {
 }
 
 ::selection {
-    background: #2563eb;
+    background: #10b981;
     color: white;
 }

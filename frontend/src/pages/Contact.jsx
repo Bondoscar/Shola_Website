@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useSettings } from "@/context/SettingsContext";
 
 const services = [
   "Software Application Development",
@@ -26,6 +27,7 @@ const services = [
 ];
 
 export default function Contact() {
+  const { settings } = useSettings();
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -57,12 +59,12 @@ export default function Contact() {
 
   return (
     <div className="bg-white">
-      <section className="border-b border-slate-200">
+      <section className="border-b border-slate-200 bg-slate-50">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-20 lg:py-24">
-          <div className="text-xs uppercase tracking-[0.2em] font-bold text-blue-600 mb-4">
+          <div className="text-xs uppercase tracking-[0.2em] font-bold text-emerald-600 mb-4">
             Contact
           </div>
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl tracking-tighter font-medium text-slate-900 max-w-3xl leading-[1.05]">
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl tracking-tighter font-semibold text-slate-900 max-w-3xl leading-[1.05]">
             Tell us what you&apos;re building.
           </h1>
           <p className="mt-6 text-slate-600 text-lg max-w-2xl">
@@ -73,41 +75,50 @@ export default function Contact() {
       </section>
 
       <section className="py-16 lg:py-20">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12">
-          <div className="lg:col-span-5 space-y-8">
-            <div>
-              <h2 className="text-xs uppercase tracking-[0.2em] font-bold text-blue-600 mb-3">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-5 space-y-4">
+            <div className="rounded-2xl border border-slate-200 p-7">
+              <h2 className="text-xs uppercase tracking-[0.18em] font-bold text-emerald-600 mb-5">
                 Direct lines
               </h2>
-              <div className="space-y-5 mt-6">
+              <div className="space-y-5">
                 <div className="flex items-start gap-4">
-                  <Mail className="h-5 w-5 text-slate-700 mt-0.5" />
+                  <div className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+                    <Mail className="h-4 w-4" />
+                  </div>
                   <div>
-                    <div className="text-sm text-slate-500">Email</div>
-                    <div className="text-slate-900 font-mono text-sm">contact@nexacore.systems</div>
+                    <div className="text-xs text-slate-500 uppercase tracking-wider">Email</div>
+                    <div className="text-slate-900 font-mono text-sm" data-testid="contact-info-email">
+                      {settings?.contact_email || "contact@atlantech.inc"}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-start gap-4">
-                  <Phone className="h-5 w-5 text-slate-700 mt-0.5" />
+                  <div className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+                    <Phone className="h-4 w-4" />
+                  </div>
                   <div>
-                    <div className="text-sm text-slate-500">Phone</div>
-                    <div className="text-slate-900 font-mono text-sm">+1 (415) 555-0142</div>
+                    <div className="text-xs text-slate-500 uppercase tracking-wider">Phone</div>
+                    <div className="text-slate-900 font-mono text-sm" data-testid="contact-info-phone">
+                      {settings?.contact_phone || "+1 (415) 555-0142"}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-start gap-4">
-                  <MapPin className="h-5 w-5 text-slate-700 mt-0.5" />
+                  <div className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+                    <MapPin className="h-4 w-4" />
+                  </div>
                   <div>
-                    <div className="text-sm text-slate-500">Headquarters</div>
-                    <div className="text-slate-900 text-sm leading-relaxed">
-                      221 Mission Street, Suite 1200<br />San Francisco, CA 94105
+                    <div className="text-xs text-slate-500 uppercase tracking-wider">Headquarters</div>
+                    <div className="text-slate-900 text-sm leading-relaxed whitespace-pre-line" data-testid="contact-info-address">
+                      {settings?.contact_address || "221 Mission Street, Suite 1200\nSan Francisco, CA 94105"}
                     </div>
                   </div>
                 </div>
               </div>
             </div>
-
-            <div className="border border-slate-200 p-6 bg-slate-50">
-              <h3 className="text-sm font-medium text-slate-900 mb-2">Response SLA</h3>
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-6">
+              <h3 className="text-sm font-semibold text-slate-900 mb-2">Response SLA</h3>
               <p className="text-sm text-slate-600 leading-relaxed">
                 Inbound enquiries are answered within 1 business day by a senior member of our team.
               </p>
@@ -115,11 +126,13 @@ export default function Contact() {
           </div>
 
           <div className="lg:col-span-7">
-            <div className="border border-slate-200 p-8" data-testid="contact-form-card">
+            <div className="rounded-3xl border border-slate-200 p-8 lg:p-10" data-testid="contact-form-card">
               {submitted ? (
                 <div className="text-center py-12" data-testid="contact-success">
-                  <Send className="h-10 w-10 text-blue-600 mx-auto mb-4" />
-                  <h3 className="text-2xl font-display font-medium text-slate-900 mb-2">
+                  <div className="h-14 w-14 mx-auto rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
+                    <Send className="h-6 w-6" />
+                  </div>
+                  <h3 className="text-2xl font-display font-semibold text-slate-900 mb-2">
                     Message received.
                   </h3>
                   <p className="text-slate-600">
@@ -128,7 +141,7 @@ export default function Contact() {
                   <Button
                     variant="outline"
                     onClick={() => setSubmitted(false)}
-                    className="rounded-sm mt-6"
+                    className="rounded-full mt-6"
                     data-testid="contact-send-another"
                   >
                     Send another message
@@ -145,7 +158,7 @@ export default function Contact() {
                         required
                         value={form.name}
                         onChange={handleChange}
-                        className="rounded-sm mt-1"
+                        className="rounded-xl mt-1 h-11"
                         data-testid="contact-name"
                       />
                     </div>
@@ -158,7 +171,7 @@ export default function Contact() {
                         required
                         value={form.email}
                         onChange={handleChange}
-                        className="rounded-sm mt-1"
+                        className="rounded-xl mt-1 h-11"
                         data-testid="contact-email"
                       />
                     </div>
@@ -171,7 +184,7 @@ export default function Contact() {
                         name="company"
                         value={form.company}
                         onChange={handleChange}
-                        className="rounded-sm mt-1"
+                        className="rounded-xl mt-1 h-11"
                         data-testid="contact-company"
                       />
                     </div>
@@ -182,7 +195,7 @@ export default function Contact() {
                         name="phone"
                         value={form.phone}
                         onChange={handleChange}
-                        className="rounded-sm mt-1"
+                        className="rounded-xl mt-1 h-11"
                         data-testid="contact-phone"
                       />
                     </div>
@@ -195,7 +208,7 @@ export default function Contact() {
                       required
                       value={form.subject}
                       onChange={handleChange}
-                      className="rounded-sm mt-1"
+                      className="rounded-xl mt-1 h-11"
                       data-testid="contact-subject"
                     />
                   </div>
@@ -206,7 +219,7 @@ export default function Contact() {
                       onValueChange={(v) => setForm({ ...form, service_interest: v })}
                     >
                       <SelectTrigger
-                        className="rounded-sm mt-1"
+                        className="rounded-xl mt-1 h-11"
                         data-testid="contact-service-trigger"
                       >
                         <SelectValue placeholder="Select a service" />
@@ -227,14 +240,14 @@ export default function Contact() {
                       required
                       value={form.message}
                       onChange={handleChange}
-                      className="rounded-sm mt-1"
+                      className="rounded-xl mt-1"
                       data-testid="contact-message"
                     />
                   </div>
                   <Button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-sm bg-blue-600 hover:bg-blue-700 text-white h-11 px-7"
+                    className="rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 h-12 px-7 text-sm font-semibold"
                     data-testid="contact-submit"
                   >
                     {submitting ? "Sending..." : "Send message"}

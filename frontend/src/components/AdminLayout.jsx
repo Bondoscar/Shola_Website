@@ -1,7 +1,8 @@
 import { Outlet, NavLink, Link, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Briefcase, FileText, Mail, LogOut, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, Briefcase, FileText, Mail, LogOut, Settings as SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
+import BrandLogo from "@/components/BrandLogo";
 import { toast } from "sonner";
 
 const links = [
@@ -9,6 +10,7 @@ const links = [
   { to: "/admin/jobs", label: "Jobs", icon: Briefcase },
   { to: "/admin/applications", label: "Applications", icon: FileText },
   { to: "/admin/contacts", label: "Contacts", icon: Mail },
+  { to: "/admin/settings", label: "Site Settings", icon: SettingsIcon },
 ];
 
 export default function AdminLayout() {
@@ -24,14 +26,9 @@ export default function AdminLayout() {
   return (
     <div className="min-h-screen flex bg-slate-50">
       <aside className="w-64 bg-white border-r border-slate-200 flex flex-col" data-testid="admin-sidebar">
-        <div className="h-16 px-6 flex items-center border-b border-slate-200">
-          <Link to="/" className="flex items-center gap-2" data-testid="admin-brand-link">
-            <div className="h-8 w-8 bg-slate-900 text-white flex items-center justify-center">
-              <ShieldCheck className="h-4 w-4" />
-            </div>
-            <span className="font-display font-semibold text-slate-900 tracking-tight">
-              NexaCore<span className="text-blue-600">.</span>
-            </span>
+        <div className="h-[72px] px-6 flex items-center border-b border-slate-200">
+          <Link to="/" data-testid="admin-brand-link">
+            <BrandLogo />
           </Link>
         </div>
         <nav className="flex-1 px-4 py-6 space-y-1">
@@ -43,13 +40,13 @@ export default function AdminLayout() {
                 to={l.to}
                 end={l.end}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-sm text-sm font-medium transition-colors ${
+                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                     isActive
-                      ? "bg-slate-900 text-white"
+                      ? "bg-slate-950 text-white"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`
                 }
-                data-testid={`admin-nav-${l.label.toLowerCase()}`}
+                data-testid={`admin-nav-${l.label.toLowerCase().replace(/\s/g, "-")}`}
               >
                 <Icon className="h-4 w-4" />
                 {l.label}
@@ -66,7 +63,7 @@ export default function AdminLayout() {
           </div>
           <Button
             variant="ghost"
-            className="w-full justify-start rounded-sm text-slate-600 hover:bg-slate-100"
+            className="w-full justify-start rounded-xl text-slate-600 hover:bg-slate-100"
             onClick={handleLogout}
             data-testid="admin-logout-button"
           >

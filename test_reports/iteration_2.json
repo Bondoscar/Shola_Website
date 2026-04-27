@@ -1,0 +1,49 @@
+{
+  "summary": "Iteration 2 testing of Atlantech Inc. rebrand + Site Settings CMS. Backend: 32/32 pytest cases passed (100%) — including 9 new TestSettings cases (public GET, admin PUT auth/persistence/empty-body, image upload auth/success/invalid-field/invalid-content-type/oversize). Brute-force lockout (CRITICAL bug from iteration 1) is now FIXED — test_brute_force_lockout_429 passes. Frontend: All flows verified — public site shows 'Atlantech Inc.' in title/header/footer (no NexaCore), emerald accent + dark navy hero render, Manrope/Bricolage font loaded, careers list shows 5 seeded jobs, contact form fields present, admin login with admin@atlantech.inc/Admin@2026! works, /admin/settings page loads with all fields, brand_name update saves and reflects on public site immediately, brand restored to 'Atlantech Inc.' after testing, logout works and redirects to login.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "CORS", "issue": "CORS_ORIGINS='*' combined with allow_credentials=True is technically invalid per spec (browsers reject credentialed requests with wildcard). Currently works because frontend uses Bearer token fallback. Recommend explicit origins in production."},
+      {"endpoint": "FastAPI startup", "issue": "Still uses deprecated @app.on_event('startup'). Migrate to lifespan context manager."},
+      {"endpoint": "/api/admin/settings/image", "issue": "Reads entire upload into memory before checking size. For very large bogus uploads, memory could spike. Consider streaming-with-cap or rely on Starlette/FastAPI request size limit."},
+      {"endpoint": "/api/admin/applications/{id}/resume", "issue": "No defensive try/except around base64.b64decode — would 500 if data corrupted. Pre-existing minor."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Initial page load on public routes", "issue": "Two 401 errors fire on every public page load from /api/auth/me probe (AuthContext initial check). Not user-visible but noisy. Consider suppressing the probe when no token is stored. Pre-existing from iteration 1.", "affected_selectors": []}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Tighten CORS: replace '*' with explicit origin since allow_credentials=True with '*' is spec-invalid.",
+    "(Optional) Migrate to FastAPI lifespan context manager.",
+    "(Optional) Suppress noisy /api/auth/me 401 console errors when no token stored.",
+    "(Optional) Defensive try/except around resume base64 decode.",
+    "(Optional) server.py is now 744 lines — consider splitting into routers (auth, jobs, applications, contacts, admin, settings)."
+  ],
+  "critical_code_review_comments": [
+    "Brute-force lockout fix (iteration 1 critical bug) verified working end-to-end — test_brute_force_lockout_429 now passes.",
+    "Settings endpoints are clean: get_settings_doc() merges defaults with stored doc and strips _id (no ObjectId leak). Upsert pattern on PUT is idempotent.",
+    "Image upload validates field whitelist, content-type allowlist, and 4MB size cap — all three covered by tests and pass.",
+    "Public /api/settings is intentionally unauthenticated and seeds defaults on first read — correct design for a CMS-driven public site.",
+    "SettingsContext.refresh() is invoked after admin save so public site reflects updates without backend restart — verified live in browser test.",
+    "data-testid coverage on SiteSettings page is excellent (every input + section).",
+    "server.py size (744 lines) approaching split threshold; consider modularizing into routers."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py"
+  ],
+  "success_rate": {"backend": "100% (32/32)", "frontend": "100%"},
+  "test_credentials": "admin@atlantech.inc / Admin@2026! (from /app/memory/test_credentials.md) — verified working",
+  "seed_data_creation": "None — all created test data (TEST_ prefixed jobs/applications/contacts) is cleaned up. Settings updates restore original brand_name in finally block.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend test file at /app/backend/tests/backend_test.py — 32 cases all passing. Settings tests live in TestSettings class. Brand name is restored at end of each test that mutates it. New admin email is admin@atlantech.inc. If extending: image upload UI uses a hidden <input type=file> triggered via parent <label> — Playwright must use set_input_files on the data-testid (without wait_for_selector default visibility check) or click the label first. The hidden input pattern is by design (Tailwind 'hidden' class).",
+  "rca_of_the_issue": "N/A — no critical issues remaining. Iteration 1's brute-force lockout bug is verified fixed."
+}

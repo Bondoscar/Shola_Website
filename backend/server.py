@@ -31,9 +31,9 @@ MAX_FAILED = 5
 LOCK_MINUTES = 15
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-logger = logging.getLogger("nexacore")
+logger = logging.getLogger("atlantech")
 
-app = FastAPI(title="NexaCore Systems API")
+app = FastAPI(title="Atlantech Inc. API")
 api_router = APIRouter(prefix="/api")
 
 
@@ -185,7 +185,7 @@ async def login(body: LoginRequest, request: Request, response: Response):
     if not user or not verify_password(body.password, user["password_hash"]):
         # increment failed attempts
         new_count = (attempts.get("count", 0) if attempts else 0) + 1
-        update = {"identifier": identifier, "count": new_count, "last_attempt": now_iso()}
+        update = {"identifier": identifier, "count": new_count, "last_attempt": now_iso(), "last_ip": ip}
         if new_count >= MAX_FAILED:
             update["locked_until"] = (datetime.now(timezone.utc) + timedelta(minutes=LOCK_MINUTES)).isoformat()
             update["count"] = 0
@@ -474,12 +474,92 @@ async def admin_stats(_: dict = Depends(require_admin)):
 # ---------------------- Health ----------------------
 @api_router.get("/")
 async def root():
-    return {"service": "NexaCore Systems API", "status": "ok"}
+    return {"service": "Atlantech Inc. API", "status": "ok"}
+
+
+# ---------------------- Public: Settings ----------------------
+DEFAULT_SETTINGS = {
+    "brand_name": "Atlantech Inc.",
+    "brand_short": "Atlantech",
+    "tagline": "Engineering trust in technology",
+    "hero_headline": "Modern engineering for the next decade of enterprise.",
+    "hero_subline": "We design, build, secure, and operate the software, cloud, and infrastructure that ambitious organizations depend on.",
+    "logo_url": "",
+    "hero_image_url": "https://images.unsplash.com/photo-1504297050568-910d24c426d3",
+    "about_image_url": "https://images.unsplash.com/photo-1678716263232-4fb4eed2d6dd",
+    "careers_image_url": "https://images.pexels.com/photos/5511098/pexels-photo-5511098.jpeg",
+    "contact_email": "contact@atlantech.inc",
+    "contact_phone": "+1 (415) 555-0142",
+    "contact_address": "221 Mission Street, Suite 1200\nSan Francisco, CA 94105",
+}
+
+
+async def get_settings_doc() -> dict:
+    doc = await db.settings.find_one({"_id": "site"})
+    if not doc:
+        doc = {**DEFAULT_SETTINGS, "_id": "site", "updated_at": now_iso()}
+        await db.settings.insert_one(doc)
+    return {**DEFAULT_SETTINGS, **{k: v for k, v in doc.items() if k != "_id"}}
+
+
+@api_router.get("/settings")
+async def public_settings():
+    return await get_settings_doc()
+
+
+class SettingsUpdate(BaseModel):
+    brand_name: Optional[str] = None
+    brand_short: Optional[str] = None
+    tagline: Optional[str] = None
+    hero_headline: Optional[str] = None
+    hero_subline: Optional[str] = None
+    logo_url: Optional[str] = None
+    hero_image_url: Optional[str] = None
+    about_image_url: Optional[str] = None
+    careers_image_url: Optional[str] = None
+    contact_email: Optional[str] = None
+    contact_phone: Optional[str] = None
+    contact_address: Optional[str] = None
+
+
+@api_router.put("/admin/settings")
+async def admin_update_settings(body: SettingsUpdate, _: dict = Depends(require_admin)):
+    update = {k: v for k, v in body.model_dump().items() if v is not None}
+    if not update:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    update["updated_at"] = now_iso()
+    await db.settings.update_one({"_id": "site"}, {"$set": update}, upsert=True)
+    return await get_settings_doc()
+
+
+@api_router.post("/admin/settings/image")
+async def admin_upload_settings_image(
+    field: str = Form(...),
+    image: UploadFile = File(...),
+    _: dict = Depends(require_admin),
+):
+    allowed_fields = {"logo_url", "hero_image_url", "about_image_url", "careers_image_url"}
+    if field not in allowed_fields:
+        raise HTTPException(status_code=400, detail="Invalid field")
+    allowed_types = {"image/png", "image/jpeg", "image/jpg", "image/webp", "image/svg+xml"}
+    if image.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail="Image must be PNG, JPEG, WEBP, or SVG")
+    content = await image.read()
+    if len(content) > 4 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image must be under 4MB")
+    data_url = f"data:{image.content_type};base64,{base64.b64encode(content).decode('utf-8')}"
+    await db.settings.update_one(
+        {"_id": "site"},
+        {"$set": {field: data_url, "updated_at": now_iso()}},
+        upsert=True,
+    )
+    return {field: data_url}
+
 
 
 # ---------------------- Startup ----------------------
 async def seed_admin():
-    admin_email = os.environ.get("ADMIN_EMAIL", "admin@nexacore.com").lower().strip()
+    admin_email = os.environ.get("ADMIN_EMAIL", "admin@atlantech.inc").lower().strip()
     admin_password = os.environ.get("ADMIN_PASSWORD", "Admin@2026!")
     existing = await db.users.find_one({"email": admin_email})
     if existing is None:
@@ -487,7 +567,7 @@ async def seed_admin():
             "id": str(uuid.uuid4()),
             "email": admin_email,
             "password_hash": hash_password(admin_password),
-            "name": "NexaCore Admin",
+            "name": "Atlantech Admin",
             "role": "admin",
             "created_at": now_iso(),
         })
@@ -643,6 +723,7 @@ async def on_startup():
     await db.login_attempts.create_index("identifier")
     await seed_admin()
     await seed_default_jobs()
+    await get_settings_doc()  # ensure settings doc exists with defaults
 
 
 @app.on_event("shutdown")

@@ -1,7 +1,7 @@
 """
-NexaCore Systems — Backend API tests (pytest)
+Atlantech Inc. — Backend API tests (pytest)
 Covers: auth (login/me/logout/lockout), public jobs, applications (multipart PDF upload),
-contacts, and all /api/admin/* CRUD, stats.
+contacts, all /api/admin/* CRUD, stats, and Site Settings (public GET, admin PUT, image upload).
 """
 import io
 import os
@@ -24,7 +24,7 @@ if not BASE_URL:
 
 API = f"{BASE_URL}/api"
 
-ADMIN_EMAIL = "admin@nexacore.com"
+ADMIN_EMAIL = "admin@atlantech.inc"
 ADMIN_PASSWORD = "Admin@2026!"
 
 # Minimal valid PDF bytes (1 page, "Hello")
@@ -306,3 +306,123 @@ class TestStats:
                   "new_applications", "total_contacts", "new_contacts"]:
             assert k in d and isinstance(d[k], int)
         assert d["total_jobs"] >= 5
+
+
+
+# Minimal valid 1x1 PNG (transparent)
+MINIMAL_PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\x00\x01"
+    b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+# --------- Site Settings ---------
+class TestSettings:
+    def test_public_settings_returns_atlantech_defaults(self, api):
+        r = api.get(f"{API}/settings")
+        assert r.status_code == 200
+        d = r.json()
+        # Should include all required fields
+        for k in [
+            "brand_name", "brand_short", "tagline", "hero_headline", "hero_subline",
+            "hero_image_url", "about_image_url", "careers_image_url",
+            "contact_email", "contact_phone", "contact_address",
+        ]:
+            assert k in d, f"Missing key: {k}"
+        # Atlantech branding
+        assert "Atlantech" in d["brand_name"]
+        assert d["brand_short"] == "Atlantech" or "Atlantech" in d["brand_short"]
+        # No mongodb _id leak
+        assert "_id" not in d
+
+    def test_admin_settings_put_requires_auth(self):
+        r = requests.put(f"{API}/admin/settings", json={"brand_name": "Hacked"})
+        assert r.status_code == 401
+
+    def test_admin_settings_update_persists(self, admin_headers, api):
+        # Read current state
+        original = api.get(f"{API}/settings").json()
+        original_brand = original["brand_name"]
+        try:
+            new_name = f"TEST_Atlantech {uuid.uuid4().hex[:6]}"
+            r = requests.put(
+                f"{API}/admin/settings",
+                json={"brand_name": new_name, "tagline": "TEST tagline"},
+                headers=admin_headers,
+            )
+            assert r.status_code == 200, r.text
+            data = r.json()
+            assert data["brand_name"] == new_name
+            assert data["tagline"] == "TEST tagline"
+
+            # GET to verify persisted publicly
+            verify = api.get(f"{API}/settings").json()
+            assert verify["brand_name"] == new_name
+            assert verify["tagline"] == "TEST tagline"
+        finally:
+            # Always restore original
+            requests.put(
+                f"{API}/admin/settings",
+                json={"brand_name": original_brand, "tagline": original.get("tagline", "")},
+                headers=admin_headers,
+            )
+
+    def test_admin_settings_put_empty_body_400(self, admin_headers):
+        r = requests.put(f"{API}/admin/settings", json={}, headers=admin_headers)
+        assert r.status_code == 400
+
+    def test_admin_settings_image_upload_requires_auth(self):
+        files = {"image": ("logo.png", io.BytesIO(MINIMAL_PNG), "image/png")}
+        data = {"field": "logo_url"}
+        r = requests.post(f"{API}/admin/settings/image", files=files, data=data)
+        assert r.status_code == 401
+
+    def test_admin_settings_image_upload_logo_success(self, admin_headers, api):
+        original_logo = api.get(f"{API}/settings").json().get("logo_url", "")
+        try:
+            files = {"image": ("logo.png", io.BytesIO(MINIMAL_PNG), "image/png")}
+            data = {"field": "logo_url"}
+            r = requests.post(
+                f"{API}/admin/settings/image", files=files, data=data, headers=admin_headers
+            )
+            assert r.status_code == 200, r.text
+            body = r.json()
+            assert "logo_url" in body
+            assert body["logo_url"].startswith("data:image/png;base64,")
+
+            # verify reflected on public settings
+            verify = api.get(f"{API}/settings").json()
+            assert verify["logo_url"] == body["logo_url"]
+        finally:
+            # restore
+            requests.put(
+                f"{API}/admin/settings",
+                json={"logo_url": original_logo},
+                headers=admin_headers,
+            )
+
+    def test_admin_settings_image_upload_invalid_field(self, admin_headers):
+        files = {"image": ("x.png", io.BytesIO(MINIMAL_PNG), "image/png")}
+        data = {"field": "evil_field"}
+        r = requests.post(
+            f"{API}/admin/settings/image", files=files, data=data, headers=admin_headers
+        )
+        assert r.status_code == 400
+
+    def test_admin_settings_image_upload_invalid_content_type(self, admin_headers):
+        files = {"image": ("note.txt", io.BytesIO(b"not an image"), "text/plain")}
+        data = {"field": "logo_url"}
+        r = requests.post(
+            f"{API}/admin/settings/image", files=files, data=data, headers=admin_headers
+        )
+        assert r.status_code == 400
+
+    def test_admin_settings_image_upload_oversize_rejected(self, admin_headers):
+        big = b"\x89PNG\r\n\x1a\n" + b"0" * (4 * 1024 * 1024 + 100)
+        files = {"image": ("big.png", io.BytesIO(big), "image/png")}
+        data = {"field": "logo_url"}
+        r = requests.post(
+            f"{API}/admin/settings/image", files=files, data=data, headers=admin_headers
+        )
+        assert r.status_code == 400

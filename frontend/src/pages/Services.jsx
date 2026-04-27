@@ -6,10 +6,10 @@ import {
   Cloud,
   Lock,
   Network,
-  HeadphonesIcon,
+  Headphones,
   Users,
   CheckCircle2,
-  ArrowRight,
+  ArrowUpRight,
 } from "lucide-react";
 
 const services = [
@@ -36,7 +36,7 @@ const services = [
     ],
   },
   {
-    icon: HeadphonesIcon,
+    icon: Headphones,
     title: "System Support",
     summary: "Managed support for production systems with strict SLAs.",
     bullets: [
@@ -95,15 +95,17 @@ const services = [
 export default function Services() {
   return (
     <div className="bg-white">
-      <section className="border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-20 lg:py-28">
-          <div className="text-xs uppercase tracking-[0.2em] font-bold text-blue-600 mb-4">
+      <section className="bg-slate-950 text-white relative overflow-hidden">
+        <div className="absolute inset-0 bg-dot-grid-dark opacity-50" />
+        <div className="absolute -top-32 -left-32 h-[400px] w-[400px] rounded-full bg-emerald-500/15 blur-3xl" aria-hidden />
+        <div className="relative max-w-7xl mx-auto px-6 lg:px-8 py-20 lg:py-28">
+          <div className="text-xs uppercase tracking-[0.2em] font-bold text-emerald-400 mb-4">
             Services
           </div>
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl tracking-tighter font-medium text-slate-900 max-w-3xl leading-[1.05]">
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl tracking-tighter font-semibold max-w-3xl leading-[1.05]">
             What we do, in detail.
           </h1>
-          <p className="mt-6 text-slate-600 text-lg max-w-2xl leading-relaxed">
+          <p className="mt-6 text-slate-300 text-lg max-w-2xl leading-relaxed">
             Seven disciplines. One philosophy: every line of code, every cloud
             account, every alert is delivered with the discipline of an engineering
             firm that knows downtime is unacceptable.
@@ -112,29 +114,31 @@ export default function Services() {
       </section>
 
       <section className="py-20 lg:py-24">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 space-y-px bg-slate-200 border border-slate-200">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 space-y-4">
           {services.map((s, i) => {
             const Icon = s.icon;
             return (
               <div
                 key={s.title}
-                className="bg-white grid grid-cols-1 md:grid-cols-12 gap-8 p-8 lg:p-12"
+                className="bg-white rounded-3xl border border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-8 p-8 lg:p-10 hover:border-emerald-300 hover:shadow-md transition-all"
                 data-testid={`service-${i}`}
               >
                 <div className="md:col-span-1">
-                  <div className="font-mono text-xs text-blue-600">0{i + 1}</div>
+                  <div className="font-mono text-xs text-emerald-600">0{i + 1}</div>
                 </div>
                 <div className="md:col-span-4 flex flex-col gap-4">
-                  <Icon className="h-8 w-8 text-slate-900" />
-                  <h2 className="text-2xl lg:text-3xl font-display font-medium tracking-tight text-slate-900">
+                  <div className="h-12 w-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <h2 className="text-2xl lg:text-3xl font-display font-semibold tracking-tight text-slate-900">
                     {s.title}
                   </h2>
                   <p className="text-slate-600 text-base leading-relaxed">{s.summary}</p>
                 </div>
-                <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4 self-center">
                   {s.bullets.map((b) => (
                     <div key={b} className="flex items-start gap-3">
-                      <CheckCircle2 className="h-4 w-4 text-blue-600 mt-1 flex-shrink-0" />
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 mt-1 flex-shrink-0" />
                       <span className="text-sm text-slate-700">{b}</span>
                     </div>
                   ))}
@@ -148,17 +152,17 @@ export default function Services() {
       <section className="border-t border-slate-200 bg-slate-50">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-20 grid grid-cols-1 md:grid-cols-12 gap-10 items-center">
           <div className="md:col-span-8">
-            <h2 className="text-3xl lg:text-4xl font-display font-medium tracking-tight text-slate-900">
+            <h2 className="text-3xl lg:text-4xl font-display font-semibold tracking-tight text-slate-900">
               Pick a discipline, or let us build a program across all of them.
             </h2>
           </div>
           <div className="md:col-span-4 flex md:justify-end">
             <Link to="/contact">
               <Button
-                className="rounded-sm bg-blue-600 hover:bg-blue-700 text-white h-12 px-7 text-sm"
+                className="rounded-full bg-slate-950 hover:bg-slate-800 text-white h-12 px-7 text-sm"
                 data-testid="services-contact-cta"
               >
-                Start a conversation <ArrowRight className="ml-2 h-4 w-4" />
+                Start a conversation <ArrowUpRight className="ml-2 h-4 w-4" />
               </Button>
             </Link>
           </div>
