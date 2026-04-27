@@ -169,8 +169,10 @@ class ApplicationStatusUpdate(BaseModel):
 @api_router.post("/auth/login")
 async def login(body: LoginRequest, request: Request, response: Response):
     email = body.email.lower().strip()
-    ip = request.client.host if request.client else "unknown"
-    identifier = f"{ip}:{email}"
+    fwd = request.headers.get("x-forwarded-for", "")
+    ip = fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+    # Key lockout by email primarily so that proxy-rotated client IPs cannot bypass it.
+    identifier = f"email:{email}"
 
     # brute force check
     attempts = await db.login_attempts.find_one({"identifier": identifier})
@@ -413,6 +415,8 @@ async def admin_download_resume(app_id: str, _: dict = Depends(require_admin)):
     app_doc = await db.applications.find_one({"id": app_id}, {"_id": 0})
     if not app_doc:
         raise HTTPException(status_code=404, detail="Application not found")
+    if not app_doc.get("resume_data"):
+        raise HTTPException(status_code=404, detail="Resume not available")
     data = base64.b64decode(app_doc["resume_data"])
     return StreamingResponse(
         io.BytesIO(data),

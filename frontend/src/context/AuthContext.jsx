@@ -8,10 +8,16 @@ export function AuthProvider({ children }) {
   const [error, setError] = useState("");
 
   const fetchMe = async () => {
+    // Skip the probe when no token is stored to avoid noisy 401s on public pages.
+    if (!localStorage.getItem("nx_token")) {
+      setUser(null);
+      return;
+    }
     try {
       const { data } = await api.get("/auth/me");
       setUser(data);
     } catch {
+      localStorage.removeItem("nx_token");
       setUser(null);
     }
   };
